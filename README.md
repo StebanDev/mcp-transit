@@ -1,98 +1,197 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# MCP Public Transit Intelligence
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+An **MCP (Model Context Protocol) server** that exposes real-time public transportation data as **structured, validated, and decision-oriented tools** for Large Language Models (LLMs).
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+This project demonstrates how to safely integrate external transit APIs with LLMs using MCP, focusing on:
 
-## Description
+- Tool discovery and registration
+- Strong input validation
+- Clear error semantics (not just HTTP 500s)
+- Human-centric, decision-support outputs
+- Separation of data access and reasoning
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+The goal is **not** to replace LLM reasoning, but to provide reliable, well-scoped context that LLMs can reason over.
 
-## Project setup
+---
 
-```bash
-$ npm install
+## Why this project exists
+
+LLMs are good at reasoning, but **bad at guessing real-world data**.
+
+Public transportation is a perfect example:
+
+- Arrival times change constantly
+- APIs have rate limits and failure modes
+- Data often includes uncertainty
+
+This MCP server acts as a **trust boundary** between LLMs and real-world transit systems.
+
+Instead of letting models scrape APIs or hallucinate, we:
+
+- Expose explicit tools
+- Enforce schemas
+- Return structured data with uncertainty
+- Let the model decide what to do next
+
+---
+
+## Architecture overview
+
+LLM (Claude Desktop)
+│
+│ MCP (stdio)
+▼
+MCP Server (NestJS)
+│
+│ HTTP / SDK
+▼
+Public Transit APIs
+
+### Key principles
+
+- **MCP over HTTP APIs**: LLMs never call transit APIs directly
+- **Tools, not endpoints**: Business meaning > REST semantics
+- **Validation first**: Invalid inputs are rejected early
+- **Errors are data**: Rate limits and failures are part of the contract
+
+---
+
+## Current tools
+
+### `get_next_arrival`
+
+Returns the next arrival time for a given bus and stop.
+
+**Input**
+
+```json
+{
+  "route": "506",
+  "stop": "1234"
+}
 ```
 
-## Compile and run the project
+**Output**
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```json
+{
+  "route": "506",
+  "stop": "1234",
+  "nextBusMinutes": 3,
+  "followingBusMinutes": 12,
+  "reliability": "high"
+}
 ```
 
-## Run tests
+### `should_wait_for_bus`
 
-```bash
-# unit tests
-$ npm run test
+Decides whether to wait for the bus or walk
 
-# e2e tests
-$ npm run test:e2e
+**Input**
 
-# test coverage
-$ npm run test:cov
+```json
+{
+  "route": "506",
+  "stop": "1234",
+  "maxWaitMinutes": 10
+}
 ```
 
-## Deployment
+**Output**
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```json
+{
+  "decision": "wait",
+  "reason": "The bus arrives in 4 minutes",
+  "confidence": 0.85
+}
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+This tool intentionally includes uncertainty (reliability) so LLMs can reason instead of blindly trusting the data.
 
-## Resources
+---
 
-Check out a few resources that may come in handy when working with NestJS:
+## Tech stack
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+- Node.js / TypeScript
+- NestJS (modular architecture, DI)
+- Model Context Protocol (MCP)
+- Zod for schema validation
+- StdioServerTransport for LLM integration
 
-## Support
+---
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Running locally
 
-## Stay in touch
+### Install dependencies
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+```bash
+npm install
+```
+
+### Start the MCP server
+
+```bash
+npm run start
+```
+
+### Using with Claude Desktop
+
+Example `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "public-transit": {
+      "command": "node",
+      "args": ["dist/mcp-server.js"]
+    }
+  }
+}
+```
+
+After restarting Claude Desktop, the tools will be auto-discovered.
+
+---
+
+## Example prompts
+
+- Should I wait for bus 506 at stop 1234?
+- If the next bus arrives in more than 15 minutes, suggest an alternative.
+- I have a meeting in 10 minutes. Is waiting for bus 506 a good idea?
+
+These prompts intentionally mix human context with real-world data.
+
+---
+
+## Design philosophy
+
+- LLMs make decisions
+- MCP provides facts
+- APIs provide signals, not truth
+
+If you hard-code decisions in the backend, you limit the model.
+If you provide raw APIs to the model, you create unsafe systems.
+
+This project aims for the middle ground.
+
+---
+
+## Future ideas
+
+- Multi-route comparisons
+- Historical reliability scoring
+- Support for additional mobility providers
+
+---
+
+## Disclaimer
+
+This project may use mock or demo transit data depending on configuration.
+It is intended for learning, experimentation, and architectural exploration, not production use.
+
+---
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+MIT
